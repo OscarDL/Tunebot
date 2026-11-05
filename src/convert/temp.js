@@ -4,11 +4,14 @@
  * @returns { Promise<import('discord.js').Message> }
  */
 export const getConvertedTemperature = async (message, input) => {
-  const temp = Number(input.replace(/[^0-9-.]/g, '')) || 0;
-  if (!temp) return 'Please provide a temperature.';
+  console.log(input);
+  const temp = input ? Number(input.replace(/[^0-9-.]/g, '')) : null;
+  if (typeof temp !== 'number' || isNaN(temp)) {
+    return message.reply('Please provide a temperature.');
+  }
 
   const unit = input.slice(-1).toUpperCase();
-  if (!unit) return 'Please provide a unit.';
+  if (!unit) return message.reply('Please provide a unit.');
 
   const isF = unit === 'F';
   const celsius = isF ? (temp - 32) * 5 / 9 : temp;
