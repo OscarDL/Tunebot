@@ -136,7 +136,9 @@ export const handleCommandWithSpotify = async (message, command, args) => {
       case 'fxfm': {
         return await message.reply({
           flags: [MessageFlags.SuppressNotifications],
-          content: filteredTracks.map(getTrackMessage).join('\n')
+          content: filteredTracks
+            .map(getTrackMessage)
+            .join('\n')
             .replaceAll('https://open.spotify.com', 'https://open.fixspotify.com')
         });
       }

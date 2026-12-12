@@ -17,12 +17,13 @@ const MAX_INFO_REQUESTS = 1;
 /**
  * @param { { title: string; artists: Array<string>; trackId: string } } details
  * @param { string | undefined } userId
+ * @param { string | undefined } textOverride
  * @returns { string }
  */
-export const getEmbeddedTrackLink = (details, userId) => {
+export const getEmbeddedTrackLink = (details, userId, textOverride) => {
   const {title, artists, trackId} = details;
   const prefix = userId ? `**<@${userId}>**: ` : '';
-  const trackText = `**${title}** by ${artists.join(', ')}`;
+  const trackText = textOverride ?? `**${title}** by ${artists.join(', ')}`;
   return prefix + `[${trackText}](${`https://open.spotify.com/track/${trackId}`})`;
 };
 
