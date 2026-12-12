@@ -26,10 +26,7 @@ export const getSpotifyPresence = async (user, presence, isSelfAsk = false) => {
   const currentTrack = presence?.activities?.find((activity) => activity.name === 'Spotify');
   const prefix = isSelfAsk ? '' : `**<@${user.id}>**: `;
 
-  if (!currentTrack) {
-    const lastfmHint = `\n**If ${prefix ? 'they' : 'you'} just send \`,setlastfm\` once and connect ${prefix ? 'their' : 'your'} lastfm account with Frog Bot, it will work 100% of the time ‼️🙏**`;
-    return prefix + 'No track currently playing.' + (!isUserSavedAsLastfmUser(user.id) ? lastfmHint : '');
-  }
+  if (!currentTrack) return prefix + 'No track currently playing.';
 
   const {details: title, state: artists} = currentTrack;
 

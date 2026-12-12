@@ -17,34 +17,40 @@ export const fixEmbeddedLink = async (message) => {
     const url = urls[index];
     if (url.startsWith('!')) continue;
 
-    const i = urls.length > 1 ? ' ' + (parseInt(index) + 1) : '';
+    const i = urls.length > 1 ? ` ${parseInt(index) + 1}` : '';
+
+    const spotifyMatch = url.match(/https:\/\/(((www\.)?)open\.spotify\.com)/);
+    if (spotifyMatch) {
+      reply += `[Track embed${i}](${url.replace(spotifyMatch[0], 'https://open.fixspotify.com')})`;
+      continue;
+    }
 
     const instagramMatch = url.match(/https:\/\/(((www\.)?)instagram\.com)/);
     if (instagramMatch) {
-      reply += `[Embed${i}](${url.replace(instagramMatch[0], 'https://oginstagram.com')})`;
+      reply += `[Post embed${i}](${url.replace(instagramMatch[0], 'https://oginstagram.com')})`;
       continue;
     }
 
     const twitterMatch = url.match(/https:\/\/(((www\.)?)(twitter\.com|x\.com))/);
     if (twitterMatch) {
-      reply += `[Embed${i}](${url.replace(twitterMatch[0], 'https://fxtwitter.com')})`;
+      reply += `[Tweet embed${i}](${url.replace(twitterMatch[0], 'https://fxtwitter.com')})`;
       continue;
     }
 
     const redditMatch = url.match(/https:\/\/(((www\.)?)(reddit\.com)|redd\.it)/);
     if (redditMatch) {
-      reply += `[Embed${i}](${url.replace(redditMatch[0], 'https://vxreddit.com')})`;
+      reply += `[Reddit embed${i}](${url.replace(redditMatch[0], 'https://vxreddit.com')})`;
       continue;
     }
 
     if (url.startsWith('https://preview.redd.it')) {
-      reply += `[Embed${i}](${url.replace('https://preview.redd.it', 'https://i.redd.it')})`;
+      reply += `[Reddit embed${i}](${url.replace('https://preview.redd.it', 'https://i.redd.it')})`;
       continue;
     }
 
     const tiktokMatch = url.match(/https:\/\/((((vx\.)?)|((www\.)?))tiktok\.com)/);
     if (tiktokMatch) {
-      reply += `[Embed${i}](${url.replace(tiktokMatch[0], 'https://kktiktok.com')})`;
+      reply += `[TikTok embed${i}](${url.replace(tiktokMatch[0], 'https://kktiktok.com')})`;
       continue;
     }
 

@@ -79,9 +79,6 @@ client.on('messageCreate', async (message) => {
   // random bingo card creation
   if (command === 'bingo') return await getRandomBingoCard(message);
 
-  // set lastfm username command
-  if (command === 'setlastfm') return await setLastfmUsername(message, args[0]);
-
   // fix ophelia scrobbles command
   if (command === 'opheliafix') {
     const user = users.find(u => u.discordId === message.author.id);

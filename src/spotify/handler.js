@@ -13,6 +13,25 @@ import {
 import { getPitchClassNotation, getTrackDuration } from './utils.js';
 
 /**
+ * 
+ * @param { string | Record<string, any> | undefined } presence 
+ * @param { Record<string, any> | undefined } spotify 
+ * @returns { {title: string, artists: Array<string>, trackId: string} | string }
+ */
+const getSpotifyTrackInfo = (presence, spotify) => {
+  if (spotify) {
+    const {name: title, artists, id: trackId, album} = spotify;
+    const cover = album.images?.[0]?.url;
+    return {title, artists, trackId, cover};
+  }
+
+  if (typeof presence === 'string') return presence;
+  const {details: title, state: artists, syncId: trackId, assets} = presence;
+  const cover = assets?.largeImage ? assets.largeImage.replace('spotify:', 'https://i.scdn.co/image/') : undefined;
+  return {title, artists: artists.split('; '), trackId, cover};
+};
+
+/**
  * @param { Object } param0
  * @param { string | undefined } param0.presence
  * @param { Record<string, any> | undefined } param0.spotify
@@ -20,14 +39,9 @@ import { getPitchClassNotation, getTrackDuration } from './utils.js';
  * @returns { string }
  */
 const getTrackMessage = ({presence, spotify, userId}) => {
-  if (spotify) {
-    const {name: title, artists, id: trackId} = spotify;
-    return getEmbeddedTrackLink({title, artists, trackId}, userId);
-  }
-
-  if (typeof presence === 'string') return presence;
-  const {details: title, state: artists, syncId: trackId} = presence;
-  return getEmbeddedTrackLink({title, artists: artists.split('; '), trackId}, userId);
+  const trackInfo = getSpotifyTrackInfo(presence, spotify);
+  if (typeof trackInfo === 'string') return trackInfo;
+  return getEmbeddedTrackLink(trackInfo, userId);
 };
 
 /**
@@ -38,7 +52,8 @@ const getTrackMessage = ({presence, spotify, userId}) => {
  */
 export const handleCommandWithSpotify = async (message, command, args) => {
   const shouldFallbackToLastfm = (userId, presence) =>
-    isUserSavedAsLastfmUser(userId) && !isUserListeningToSpotify(presence);
+    // isUserSavedAsLastfmUser(userId) && !isUserListeningToSpotify(presence);
+    false; // Fallback to last.fm is disabled since now playing requires a last.fm Pro subscription
 
   try {
     /**
@@ -122,7 +137,7 @@ export const handleCommandWithSpotify = async (message, command, args) => {
         return await message.reply({
           flags: [MessageFlags.SuppressNotifications],
           content: filteredTracks.map(getTrackMessage).join('\n')
-            .replaceAll('https://open.spotify.com', 'https://play.spotify.com')
+            .replaceAll('https://open.spotify.com', 'https://open.fixspotify.com')
         });
       }
 
