@@ -1,47 +1,85 @@
-import { MessageFlags } from 'discord.js';
+import { MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { Vibrant } from 'node-vibrant/node';
+
 import { getServerUser, getSpotifyPresence, isUserListeningToSpotify } from '../discord/index.js';
 import { searchLastfmTrack } from '../lastfm/search.js';
-import { isUserSavedAsLastfmUser } from '../lastfm/utils.js';
-import { getSpotifyTrack, getSpotifyTrackAudioFeatures, searchSpotifyTrack } from './search.js';
+import { getSpotifyTrackLastfmLink, isUserSavedAsLastfmUser } from '../lastfm/utils.js';
+import { getSpotifyTrackAudioFeatures, searchSpotifyTrack, spotifyResponseToTrack } from './search.js';
 import {
   checkMaxRequests,
-  getEmbeddedTrackLink,
   isCommandSelfAsk,
   isCommandSpecificSongRequest,
   isCommandUserRequest,
 } from '../utils.js';
-import { getPitchClassNotation, getTrackDuration } from './utils.js';
+import {
+  formatReleaseDate,
+  getEmbeddedTrackText,
+  getPitchClassNotation,
+  getTrackDuration,
+  getTrackMessage,
+} from './utils.js';
+
+const SPOTIFY_GREEN = 0x1DB954;
 
 /**
- * 
- * @param { string | Record<string, any> | undefined } presence 
- * @param { Record<string, any> | undefined } spotify 
- * @returns { {title: string, artists: Array<string>, trackId: string} | string }
+ * @param { string } imageUrl
+ * @returns { Promise<number> } Color as hex number
  */
-const getSpotifyTrackInfo = (presence, spotify) => {
-  if (spotify) {
-    const {name: title, artists, id: trackId, album} = spotify;
-    const cover = album.images?.[0]?.url;
-    return {title, artists, trackId, cover};
+const getDominantColor = async (imageUrl) => {
+  try {
+    const palette = await Vibrant.from(imageUrl).getPalette();
+    return parseInt(palette.Vibrant.hex.slice(1), 16);
+  } catch (error) {
+    console.error('Failed to extract dominant color:', error);
+    return SPOTIFY_GREEN;
   }
-
-  if (typeof presence === 'string') return presence;
-  const {details: title, state: artists, syncId: trackId, assets} = presence;
-  const cover = assets?.largeImage ? assets.largeImage.replace('spotify:', 'https://i.scdn.co/image/') : undefined;
-  return {title, artists: artists.split('; '), trackId, cover};
 };
 
 /**
- * @param { Object } param0
- * @param { string | undefined } param0.presence
- * @param { Record<string, any> | undefined } param0.spotify
- * @param { string | undefined } param0.userId
- * @returns { string }
+ * @param { ReturnType<typeof spotifyResponseToTrack> } track 
+ * @returns { Promise<{ embed: EmbedBuilder, row: ActionRowBuilder }> }
  */
-const getTrackMessage = ({presence, spotify, userId}) => {
-  const trackInfo = getSpotifyTrackInfo(presence, spotify);
-  if (typeof trackInfo === 'string') return trackInfo;
-  return getEmbeddedTrackLink(trackInfo, userId);
+const createTrackEmbed = async (track) => {
+  const spotifyUrl = `https://open.spotify.com/track/${track.trackId}`;
+  const artistLinks = track.artists.map(artist => `[${artist.name}](https://open.spotify.com/artist/${artist.id})`).join(', ');
+  const duration = getTrackDuration(track.duration_ms, false);
+  const trackNumber = track.album.total_tracks > 1
+    ? `\u00B7 Track ${track.track_number} of ${track.album.total_tracks}`
+    : '';
+  const popularity = `\u00B7 ${track.popularity}% popular`;
+  const releaseDate = formatReleaseDate(track.album);
+
+  const fullDescription = (
+    `by ${artistLinks}` +
+    `\n-# - ${duration} ${trackNumber} ${popularity}` +
+    `\n-# - ${releaseDate}`
+  ).replace(/[^\S\r\n]+/g, ' ');
+  
+  const embedColor = track.cover ? await getDominantColor(track.cover) : SPOTIFY_GREEN;
+  
+  const embed = new EmbedBuilder()
+    .setTitle(track.name)
+    .setDescription(fullDescription)
+    .setColor(embedColor)
+    .setURL(spotifyUrl);
+
+  if (track.cover) {
+    embed.setThumbnail(track.cover);
+  }
+
+  const row = new ActionRowBuilder()
+    .addComponents(
+      new ButtonBuilder()
+        .setLabel('Last.fm')
+        .setStyle(ButtonStyle.Link)
+        .setURL(getSpotifyTrackLastfmLink(track)),
+      new ButtonBuilder()
+        .setLabel('Spotify')
+        .setStyle(ButtonStyle.Link)
+        .setURL(spotifyUrl),
+    );
+
+  return { embed, row };
 };
 
 /**
@@ -58,10 +96,9 @@ export const handleCommandWithSpotify = async (message, command, args) => {
   try {
     /**
      * @type { Array<{
-     *   presence?: Record<string, any> | string;
-     *   spotify?: Record<string, any>;
-     *   userId?: string;
-     * }>}
+     * spotify: Awaited<ReturnType<typeof getSpotifyPresence>>;
+     * userId?: string;
+     * }> }
      */
     const tracks = [];
     const isSelfAsk = isCommandSelfAsk(message, args);
@@ -78,7 +115,7 @@ export const handleCommandWithSpotify = async (message, command, args) => {
         });
       } else {
         tracks.push({
-          presence: await getSpotifyPresence(user, presence, true),
+          spotify: await getSpotifyPresence(user, presence, true),
         });
       }
     }
@@ -102,7 +139,7 @@ export const handleCommandWithSpotify = async (message, command, args) => {
           tracks.push({ spotify, userId });
         } else {
           tracks.push({
-            presence: await getSpotifyPresence(user, presence),
+            spotify: await getSpotifyPresence(user, presence),
             userId,
           });
         }
@@ -120,32 +157,33 @@ export const handleCommandWithSpotify = async (message, command, args) => {
       }
     }
 
-    const filteredTracks = tracks.filter((track) => track.presence ?? track.spotify);
+    const embedsResult = await Promise.all(
+      tracks.map(track => {
+        if (typeof track.spotify === 'string') return null;
+        return createTrackEmbed(track.spotify);
+      })
+    );
+    const trackEmbeds = embedsResult.filter(result => !!result)
+
+    const customEmbedProps = {
+      components: trackEmbeds.map(result => result.row),
+      embeds: trackEmbeds.map(result => result.embed),
+    }
 
     switch (command) {
       case 's':
       case 'np':
-      case 'fm':
-        // return await message.reply({
-        //   flags: [MessageFlags.SuppressNotifications],
-        //   content: filteredTracks.map(getTrackMessage).join('\n'),
-        // });
-
-      case 'fxs':
-      case 'fxnp':
-      case 'fxfm': {
+      case 'fm': {
         return await message.reply({
           flags: [MessageFlags.SuppressNotifications],
-          content: filteredTracks
-            .map(getTrackMessage)
-            .join('\n')
-            .replaceAll('https://open.spotify.com', 'https://open.fixspotify.com')
+          content: tracks.map(t => getTrackMessage(t, { size: 'small' })).join('\n'),
+          ...customEmbedProps,
         });
       }
 
       case 'c':
       case 'cover': {
-        if (filteredTracks.some((track) => typeof track === 'string')) {
+        if (tracks.some((track) => typeof track === 'string')) {
           return await message.reply({
             flags: [MessageFlags.SuppressNotifications],
             content: 'You can only request the cover of a track currently playing that is not a local file.',
@@ -154,69 +192,49 @@ export const handleCommandWithSpotify = async (message, command, args) => {
 
         return await message.reply({
           flags: [MessageFlags.SuppressNotifications],
-          content: filteredTracks[0]?.presence?.assets?.largeImage?.replace('spotify:', 'https://i.scdn.co/image/')
-            ?? filteredTracks[0]?.spotify?.cover,
-        });
-      }
-
-      case 'duration':
-      case 'pop': {
-        if (filteredTracks.some((track) => typeof track === 'string')) {
-          return await message.reply({
-            flags: [MessageFlags.SuppressNotifications],
-            content: `You can only request the ${command === 'duration' ? 'duration' : 'popularity'} of a track currently playing that is not a local file.`,
-          });
-        }
-
-        const spotifyTracks = await addMissingSpotifyTracksFromPresences(tracks);
-
-        return await message.reply({
-          flags: [MessageFlags.SuppressNotifications],
-          content: spotifyTracks.map((track) => (
-            `${getTrackMessage(track)} ${command === 'duration'
-              ? `lasts ${getTrackDuration(track.spotify.duration_ms)}.`
-              : `has a popularity score of **${track.spotify.popularity}%** on Spotify.`
-            }`
-          )).join('\n'),
+          content: tracks[0]?.spotify?.cover,
         });
       }
 
       case 'bpm': {
-        const tracksWithAudioFeatures = await getTracksWithAudioFeatures(message, filteredTracks, 'BPM');
+        const tracksWithAudioFeatures = await getTracksWithAudioFeatures(message, tracks, 'BPM');
 
         return await message.reply({
           flags: [MessageFlags.SuppressNotifications],
           content: tracksWithAudioFeatures.map((track) => (
             track.features
               ? `${getTrackMessage(track)} has a BPM of **${Math.round(track.features.bpm)}**.`
-              : `Could not get audio features for ${getEmbeddedTrackLink(track.spotify)}.`
+              : `Could not get audio features for ${getEmbeddedTrackText(track.spotify)}.`
           )).join('\n'),
+          ...customEmbedProps,
         });
       }
 
       case 'key': {
-        const tracksWithAudioFeatures = await getTracksWithAudioFeatures(message, filteredTracks, 'key');
+        const tracksWithAudioFeatures = await getTracksWithAudioFeatures(message, tracks, 'key');
 
         return await message.reply({
           flags: [MessageFlags.SuppressNotifications],
           content: tracksWithAudioFeatures.map((track) => (
             track.features
               ? `${getTrackMessage(track)} is written in **${getPitchClassNotation(track.features.key_int)} (${track.features.camelot})**.`
-              : `Could not get audio features for ${getEmbeddedTrackLink(track.spotify)}.`
+              : `Could not get audio features for ${getEmbeddedTrackText(track.spotify)}.`
           )).join('\n'),
+          ...customEmbedProps,
         });
       }
 
       case 'info': {
-        const tracksWithAudioFeatures = await getTracksWithAudioFeatures(message, filteredTracks, 'info');
+        const tracksWithAudioFeatures = await getTracksWithAudioFeatures(message, tracks, 'info');
 
         return await message.reply({
           flags: [MessageFlags.SuppressNotifications],
           content: tracksWithAudioFeatures.map((track) => (
             track.features
               ? `${getTrackMessage(track)}\n\- BPM: **${Math.round(track.features.bpm)}**\n\- Key: **${getPitchClassNotation(track.features.key_int)} (${track.features.camelot})**\n\- Duration: ${getTrackDuration(track.features.duration_ms)}\n\- Time signature: **${track.features.time_signature}/4**`
-              : `Could not get audio features for ${getEmbeddedTrackLink(track.spotify)}.`
+              : `Could not get audio features for ${getEmbeddedTrackText(track.spotify)}.`
           )).join('\n'),
+          ...customEmbedProps,
         });
       }
     }
@@ -231,10 +249,10 @@ export const handleCommandWithSpotify = async (message, command, args) => {
 
 /**
  * @param { import('discord.js').Message } message
- * @param { Array<unknown> } tracks
+ * @param { Array<Awaited<ReturnType<typeof getSpotifyPresence>>> } tracks
  * @param { 'BPM' | 'key' | 'info' } feature 
  * @returns { Promise<Array<{
- *   spotify: Record<string, any>;
+ *   spotify: Awaited<ReturnType<typeof getSpotifyPresence>>;
  *   features: Awaited<ReturnType<typeof getSpotifyTrackAudioFeatures>>[number];
  * }>> }
  */
@@ -246,17 +264,24 @@ const getTracksWithAudioFeatures = async (message, tracks, feature) => {
     });
   }
 
-  const spotifyTracks = await addMissingSpotifyTracksFromPresences(tracks);
-
   const features = [];
-  for (const track of spotifyTracks) {
+  for (const track of tracks) {
+    /**
+     * @param {string} message
+     * @throws {Error}
+     */
+    const throwError = (message) => {
+      throw new Error(message || `Could not get audio features for ${getEmbeddedTrackText(track.spotify)}.`);
+    };
+
     const trackFeatures = await getSpotifyTrackAudioFeatures(track.spotify);
+    if (!trackFeatures) throwError();
 
     if ('status' in trackFeatures) {
       if (trackFeatures.outcome === 'accepted') {
         const reply = await message.reply({
           flags: [MessageFlags.SuppressNotifications],
-          content: `Analyzing ${getEmbeddedTrackLink(track.spotify)} for the first time.\nA new message will be sent in once the analysis is complete.`,
+          content: `Analyzing ${getEmbeddedTrackText(track.spotify)} for the first time.\nA new message will be sent in once the analysis is complete.`,
         });
         const retry = trackFeatures.retry_after_seconds ?? 30;
         await new Promise((resolve) => setTimeout(resolve, (retry + (retry * 1/3)) * 1000));
@@ -264,37 +289,15 @@ const getTracksWithAudioFeatures = async (message, tracks, feature) => {
         const newTrackFeatures = await getSpotifyTrackAudioFeatures(track.spotify);
         features.push(newTrackFeatures);
       } else {
-        throw new Error(trackFeatures.message || `Could not get audio features for ${getEmbeddedTrackLink(track.spotify)}.`);
+        throwError(trackFeatures.message);
       }
     } else {
       features.push(trackFeatures);
     }
   }
 
-  return spotifyTracks.map((track, index) => ({
+  return tracks.map((track, index) => ({
     ...track,
     features: features[index],
   }));
-};
-
-/**
- * @param { Array<{
- *   presence?: Record<string, any> | string;
- *   spotify?: Record<string, any>;
- *   userId?: string;
- * }> } tracks
- * @returns { Promise<Array<{
- *   presence?: Record<string, any> | string;
- *   spotify: Record<string, any>;
- *   userId?: string;
- * }>> }
- */
-const addMissingSpotifyTracksFromPresences = async (tracks) => {
-  const spotifyTracks = JSON.parse(JSON.stringify(tracks));
-  for (const index in tracks) {
-    if (tracks[index].presence) {
-      spotifyTracks[index].spotify = await getSpotifyTrack(tracks[index].presence.syncId);
-    }
-  }
-  return spotifyTracks;
 };

@@ -17,6 +17,7 @@
     "dotenv": "^16.3.1",
     "node-fetch": "^3.3.2",
     "node-html-parser": "^7.0.1",
+    "node-vibrant": "^4.0.4",
     "puppeteer": "^24.17.1",
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",

@@ -1,3 +1,57 @@
+import { getSpotifyPresence } from '../discord/index.js';
+import { spotifyResponseToTrack } from './search.js';
+
+/**
+ * @typedef {Object} TrackTextOptions
+ * @property {'small' | 'normal'} size
+ * @property {'link' | 'text'} type
+ */
+
+/**
+ * @param { Awaited<ReturnType<typeof spotifyResponseToTrack>> } details
+ * @param { string | undefined } userId
+ * @param { TrackTextOptions } options
+ * @returns { string }
+ */
+export const getEmbeddedTrackText = (details, userId, { size = 'normal', type = 'text' } = {}) => {
+  const { name, artists, trackId } = details;
+  const prefix = userId ? `**<@${userId}>**: ` : '';
+  const trackText = `**${name}** by ${artists.map(artist => artist.name).join(', ')}`;
+  const markdownTextSize = size === 'small' ? '-#' : '';
+  const markdownTextType = type === 'link' ? `[${trackText}](${`https://open.spotify.com/track/${trackId}`})` : trackText;
+  return prefix + `${markdownTextSize} ${markdownTextType}`.trim();
+};
+
+/**
+ * @param { Object } param0
+ * @param { Awaited<ReturnType<typeof getSpotifyPresence>> } param0.spotify
+ * @param { string | undefined } param0.userId
+ * @param { TrackTextOptions } options
+ * @returns { string }
+ */
+export const getTrackMessage = ({ spotify, userId }, options) => {
+  if (typeof spotify === 'string') return spotify;
+  return getEmbeddedTrackText(spotify, userId, options);
+};
+
+/**
+ * @param { ReturnType<typeof spotifyResponseToTrack>['album'] } album
+ * @returns { string } Formatted date (e.g., "August 29, 2025", "August 2025", or "2025")
+ */
+export const formatReleaseDate = (album) => {
+  const { release_date, release_date_precision } = album;
+  const date = new Date(release_date + 'T00:00:00Z');
+  
+  switch (release_date_precision) {
+    case 'month':
+      return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
+    case 'year':
+      return date.toLocaleDateString('en-US', { year: 'numeric' });
+    default:
+      return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+};
+
 /**
  * @param { string } trackName
  * @returns { string }
@@ -55,11 +109,14 @@ export const cleanWordsFromTrackName = (trackName) => {
 
 /**
  * @param { number } durationMs
+ * @param { boolean } suffix
  * @returns { string }
  */
-export const getTrackDuration = (durationMs) => (
-  `${Math.floor(durationMs / 60000)}:${String(Math.floor((durationMs % 60000) / 1000)).padStart(2, '0')} minutes`
-);
+export const getTrackDuration = (durationMs, suffix = true) => {
+  const minutes = Math.floor(durationMs / 60000);
+  const seconds = String(Math.floor((durationMs % 60000) / 1000)).padStart(2, '0');
+  return `${minutes}:${seconds} ${suffix ? 'minutes' : ''}`.trim();
+};
 
 /**
  * @param { number } key

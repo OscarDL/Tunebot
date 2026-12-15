@@ -1,3 +1,5 @@
+import { spotifyResponseToTrack } from '../spotify/search.js';
+
 import users from './users.json' with { type: 'json' };
 
 export const LASTFM_API_URL = 'http://ws.audioscrobbler.com/2.0/';
@@ -44,3 +46,9 @@ export const WHITELISTED_ARTISTS = [
 export const isUserSavedAsLastfmUser = (discordId) => {
   return users.some((user) => user.discordId === discordId);
 };
+
+/**
+ * @param { ReturnType<typeof spotifyResponseToTrack> } track
+ */
+export const getSpotifyTrackLastfmLink = (track) =>
+  `https://www.last.fm/music/${encodeURIComponent(track.artists[0].name)}/_/${encodeURIComponent(track.name)}`;

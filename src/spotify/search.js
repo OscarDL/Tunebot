@@ -2,22 +2,72 @@ import { getSpotifyAccessToken } from './auth.js';
 import { cleanWordsFromTrackName } from './utils.js';
 
 /**
- * @param { Record<string, any> } track
- * @returns { {
- *   trackId: string;
- *   title: string;
- *   artists: Array<string>;
- *   album: string;
- *   cover: string | null;
- * } }
+ * @typedef {Object} SpotifyArtist
+ * @property {string} id
+ * @property {string} name
+ * @property {string} type
+ * @property {string} uri
+ * @property {Object} external_urls
+ * @property {string} external_urls.spotify
+ * @property {string} href
  */
-const spotifyResponseToTrack = (track) => ({
+
+/**
+ * @typedef {Object} SpotifyAlbum
+ * @property {string} id
+ * @property {string} name
+ * @property {string} album_type
+ * @property {string} type
+ * @property {string} uri
+ * @property {string} release_date
+ * @property {string} release_date_precision
+ * @property {number} total_tracks
+ * @property {Object} external_urls
+ * @property {string} external_urls.spotify
+ * @property {string} href
+ * @property {Array<{url: string; width: number; height: number}>} images
+ * @property {Array<string>} available_markets
+ * @property {Array<SpotifyArtist>} artists
+ */
+
+/**
+ * @typedef {Object} SpotifyTrackResponse
+ * @property {string} id
+ * @property {string} name
+ * @property {number} duration_ms
+ * @property {boolean} explicit
+ * @property {string} type
+ * @property {string} uri
+ * @property {number} track_number
+ * @property {number} disc_number
+ * @property {number} popularity
+ * @property {boolean} is_local
+ * @property {string | null} preview_url
+ * @property {Object} external_urls
+ * @property {string} external_urls.spotify
+ * @property {Object} external_ids
+ * @property {string} external_ids.isrc
+ * @property {string} href
+ * @property {Array<SpotifyArtist>} artists
+ * @property {SpotifyAlbum} album
+ * @property {Array<string>} available_markets
+ */
+
+/**
+ * @typedef {SpotifyTrackResponse & {
+ *   trackId: string
+ *   cover: string | null
+ * }} ProcessedTrack
+ */
+
+/**
+ * @param {SpotifyTrackResponse} track
+ * @returns {ProcessedTrack}
+ */
+export const spotifyResponseToTrack = (track) => ({
   ...track,
-  trackId: track.id,
-  title: track.name,
-  artists: track.artists.map((a) => a.name),
-  album: track.album.name,
   cover: track.album.images[0]?.url ?? null,
+  trackId: track.id,
 });
 
 const trackParams = {
@@ -219,11 +269,7 @@ export const getSpotifyTrack = async (trackId) => {
 };
 
 /**
- * @param { {
- *   album: string;
- *   artists: Array<string>;
- *   title: string;
- * } } spotifyTrack
+ * @param { ReturnType<typeof spotifyResponseToTrack> } track
  * @returns { Promise<{
  *   acousticness: number;
  *   album_name: string;
@@ -252,10 +298,10 @@ export const getSpotifyTrack = async (trackId) => {
  *   retry_after_seconds: number;
  * }> }
  */
-export const getSpotifyTrackAudioFeatures = async (spotifyTrack) => {
+export const getSpotifyTrackAudioFeatures = async (track) => {
   try {
     const resp = await fetch(
-      `https://api.freqblog.com/lookup?track=${spotifyTrack.title}&artist=${spotifyTrack.artists[0]}`,
+      `https://api.freqblog.com/lookup?track=${track.name}&artist=${track.artists[0].name}`,
       {
         headers: {
           'X-Api-Key': process.env.FREQBLOG_API_KEY,
