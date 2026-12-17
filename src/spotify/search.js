@@ -146,16 +146,20 @@ const calculateMatchScore = (query, track) => {
     }
   }
 
-  // Score based on artist matches
-  for (const artist of artistNames) {
+  // Score based on artist matches, with differentiation for primary vs. secondary artists
+  for (let i = 0; i < artistNames.length; i++) {
+    const artist = artistNames[i];
+    const isPrimaryArtist = i === 0;
+    
     const artistWords = artist.split(/\s+/).filter(word => word.length > 0);
     for (const queryWord of queryWords) {
       if (artistWords.includes(queryWord)) {
         // Exact word match in artist
-        score += 12;
-        // Substring match only for words of sufficient length
+        // Primary artist gets higher score (20) than remix/feature artists (8)
+        score += isPrimaryArtist ? 20 : 8;
       } else if (queryWord.length >= MIN_WORD_LENGTH && artist.includes(queryWord)) {
-        score += 6;
+        // Substring match - primary artist gets higher score (10) than others (3)
+        score += isPrimaryArtist ? 10 : 3;
       }
     }
   }
