@@ -1,4 +1,8 @@
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { Vibrant } from 'node-vibrant/node';
+
 import { getSpotifyPresence } from '../discord/index.js';
+import { getSpotifyTrackLastfmLink } from '../lastfm/utils.js';
 import { spotifyResponseToTrack } from './search.js';
 
 /**
@@ -141,4 +145,73 @@ export const getPitchClassNotation = (key, mode) => {
     case 11: return 'B' + minorOrMajor;
     default: return 'Unknown';
   }
+};
+
+const SPOTIFY_GREEN = 0x1DB954;
+
+/**
+ * @param { string } imageUrl
+ * @returns { Promise<number> } Color as hex number
+ */
+const getDominantColor = async (imageUrl) => {
+  try {
+    const palette = await Vibrant.from(imageUrl).getPalette();
+    return parseInt(palette.Vibrant.hex.slice(1), 16);
+  } catch (error) {
+    console.error('Failed to extract dominant color:', error);
+    return SPOTIFY_GREEN;
+  }
+};
+
+/**
+ * @param { ReturnType<typeof spotifyResponseToTrack> } track 
+ * @returns { Promise<{ embed: EmbedBuilder, buttons: ActionRowBuilder }> }
+ */
+export const createTrackEmbed = async (track) => {
+  const trackInfo = [];
+  const smallBulletPoint = '•';
+
+  const spotifyUrl = `https://open.spotify.com/track/${track.trackId}`;
+  const artistLinks = track.artists.map(artist => `[${artist.name}](https://open.spotify.com/artist/${artist.id})`).join(', ');
+
+  const duration = getTrackDuration(track.duration_ms, false);
+  trackInfo.push(duration);
+
+  const trackNumber = track.album.total_tracks > 1
+    ? `Track ${track.track_number} of ${track.album.total_tracks}`
+    : '';
+  if (trackNumber) trackInfo.push(trackNumber);
+
+  const popularity = `${track.popularity}% popular`;
+  trackInfo.push(popularity);
+
+  const releaseDate = formatReleaseDate(track.album);
+  trackInfo.push(releaseDate);
+
+  const description = `\n\n-# ${trackInfo.join(`\u2002${smallBulletPoint}\u2002`)}`;
+  const embedColor = track.cover ? await getDominantColor(track.cover) : SPOTIFY_GREEN;
+  
+  const embed = new EmbedBuilder()
+    .setTitle(track.name)
+    .setDescription(`by ${artistLinks}` + description)
+    .setColor(embedColor)
+    .setURL(spotifyUrl);
+
+  if (track.cover) {
+    embed.setThumbnail(track.cover);
+  }
+
+  const buttons = new ActionRowBuilder()
+    .addComponents(
+      new ButtonBuilder()
+        .setLabel('Last.fm')
+        .setStyle(ButtonStyle.Link)
+        .setURL(getSpotifyTrackLastfmLink(track)),
+      new ButtonBuilder()
+        .setLabel('Spotify')
+        .setStyle(ButtonStyle.Link)
+        .setURL(spotifyUrl),
+    );
+
+  return { embed, buttons };
 };

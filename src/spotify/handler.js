@@ -1,5 +1,4 @@
-import { MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
-import { Vibrant } from 'node-vibrant/node';
+import { MessageFlags } from 'discord.js';
 
 import { getServerUser, getSpotifyPresence, isUserListeningToSpotify } from '../discord/index.js';
 import { searchLastfmTrack } from '../lastfm/search.js';
@@ -12,75 +11,12 @@ import {
   isCommandUserRequest,
 } from '../utils.js';
 import {
-  formatReleaseDate,
+  createTrackEmbed,
   getEmbeddedTrackText,
   getPitchClassNotation,
   getTrackDuration,
   getTrackMessage,
 } from './utils.js';
-
-const SPOTIFY_GREEN = 0x1DB954;
-
-/**
- * @param { string } imageUrl
- * @returns { Promise<number> } Color as hex number
- */
-const getDominantColor = async (imageUrl) => {
-  try {
-    const palette = await Vibrant.from(imageUrl).getPalette();
-    return parseInt(palette.Vibrant.hex.slice(1), 16);
-  } catch (error) {
-    console.error('Failed to extract dominant color:', error);
-    return SPOTIFY_GREEN;
-  }
-};
-
-/**
- * @param { ReturnType<typeof spotifyResponseToTrack> } track 
- * @returns { Promise<{ embed: EmbedBuilder, row: ActionRowBuilder }> }
- */
-const createTrackEmbed = async (track) => {
-  const spotifyUrl = `https://open.spotify.com/track/${track.trackId}`;
-  const artistLinks = track.artists.map(artist => `[${artist.name}](https://open.spotify.com/artist/${artist.id})`).join(', ');
-  const duration = getTrackDuration(track.duration_ms, false);
-  const trackNumber = track.album.total_tracks > 1
-    ? `\u00B7 Track ${track.track_number} of ${track.album.total_tracks}`
-    : '';
-  const popularity = `\u00B7 ${track.popularity}% popular`;
-  const releaseDate = formatReleaseDate(track.album);
-
-  const fullDescription = (
-    `by ${artistLinks}` +
-    `\n-# - ${duration} ${trackNumber} ${popularity}` +
-    `\n-# - ${releaseDate}`
-  ).replace(/[^\S\r\n]+/g, ' ');
-  
-  const embedColor = track.cover ? await getDominantColor(track.cover) : SPOTIFY_GREEN;
-  
-  const embed = new EmbedBuilder()
-    .setTitle(track.name)
-    .setDescription(fullDescription)
-    .setColor(embedColor)
-    .setURL(spotifyUrl);
-
-  if (track.cover) {
-    embed.setThumbnail(track.cover);
-  }
-
-  const row = new ActionRowBuilder()
-    .addComponents(
-      new ButtonBuilder()
-        .setLabel('Last.fm')
-        .setStyle(ButtonStyle.Link)
-        .setURL(getSpotifyTrackLastfmLink(track)),
-      new ButtonBuilder()
-        .setLabel('Spotify')
-        .setStyle(ButtonStyle.Link)
-        .setURL(spotifyUrl),
-    );
-
-  return { embed, row };
-};
 
 /**
  * @param { import('discord.js').Message } message
@@ -166,7 +102,7 @@ export const handleCommandWithSpotify = async (message, command, args) => {
     const trackEmbeds = embedsResult.filter(result => !!result)
 
     const customEmbedProps = {
-      components: trackEmbeds.map(result => result.row),
+      components: trackEmbeds.map(result => result.buttons),
       embeds: trackEmbeds.map(result => result.embed),
     }
 
